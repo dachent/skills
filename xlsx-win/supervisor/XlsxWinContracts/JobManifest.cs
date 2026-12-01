@@ -97,6 +97,7 @@ public sealed class JobTimeouts
 [JsonDerivedType(typeof(SaveAsStep), "save_as")]
 [JsonDerivedType(typeof(AppendTableRowsStep), "append_table_rows")]
 [JsonDerivedType(typeof(ReplaceTableDataStep), "replace_table_data")]
+[JsonDerivedType(typeof(InspectWorkbookStep), "inspect_workbook")]
 public abstract class JobStep;
 
 public sealed class OpenStep : JobStep
@@ -224,6 +225,59 @@ public sealed class AppendTableRowsStep : CompositeTableStep
 public sealed class ReplaceTableDataStep : CompositeTableStep
 {
     public override string OperationType => "replace_table_data";
+}
+
+/// <summary>
+/// Read-only inspection of one workbook: opens it read-only in the already
+/// contained Excel session and reports open/repair evidence, sheet and Table
+/// inventory, Pivot cache/report topology with filter selections and bounded
+/// body values, and the formulas/values of declared adjacent ranges. It never
+/// saves or mutates the workbook; the full report is written to
+/// <see cref="OutputPath"/> and summarised in the step result message.
+/// </summary>
+public sealed class InspectWorkbookStep : JobStep
+{
+    [JsonPropertyName("workbook_path")]
+    public string WorkbookPath { get; set; } = "";
+
+    /// <summary>SHA-256 the file must have before it is opened. Empty skips
+    /// the comparison; a non-empty value that does not match fails the step
+    /// without opening Excel's view of the file.</summary>
+    [JsonPropertyName("expected_sha256")]
+    public string ExpectedSha256 { get; set; } = "";
+
+    /// <summary>Destination for the full inspection report JSON. Required by
+    /// the step (an inspection with no persisted evidence cannot be
+    /// verified); it must differ from the inspected workbook and must not
+    /// already exist.</summary>
+    [JsonPropertyName("output_path")]
+    public string OutputPath { get; set; } = "";
+
+    [JsonPropertyName("adjacent_ranges")]
+    public List<InspectRangeSpec> AdjacentRanges { get; set; } = new();
+
+    /// <summary>Per-report cap on captured Pivot body cells.</summary>
+    [JsonPropertyName("pivot_cells_max")]
+    public int PivotCellsMax { get; set; } = 20000;
+
+    /// <summary>Per-field cap on captured Pivot filter item names.</summary>
+    [JsonPropertyName("filter_items_max")]
+    public int FilterItemsMax { get; set; } = 200;
+}
+
+/// <summary>One declared non-pivot range whose formulas and values the
+/// inspection must capture (used to prove a cell range's contents, e.g. that
+/// annualized columns are absent while YTD actuals are present).</summary>
+public sealed class InspectRangeSpec
+{
+    [JsonPropertyName("sheet")]
+    public string Sheet { get; set; } = "";
+
+    [JsonPropertyName("address")]
+    public string Address { get; set; } = "";
+
+    [JsonPropertyName("max_cells")]
+    public int MaxCells { get; set; } = 5000;
 }
 
 public sealed class CompositeTableSpec

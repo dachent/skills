@@ -14,6 +14,7 @@ def test_capabilities_command_is_machine_readable(capsys) -> None:
     assert {item["id"] for item in payload["capabilities"]} == {
         "excel64_table_pivot_append_saved_sort_v1",
         "excel64_table_pivot_replace_v1",
+        "excel64_table_pivot_replace_37c6r_v1",
     }
     assert all(item["status"] == "experimental" for item in payload["capabilities"])
 
