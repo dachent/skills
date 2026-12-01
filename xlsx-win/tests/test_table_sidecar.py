@@ -90,3 +90,19 @@ def test_schema_rejects_storage_mismatch_and_noncontiguous_ids(tmp_path) -> None
     with pytest.raises(ContractError) as excinfo:
         inspect_sidecar(csv_path, schema_path, scratch_dir=tmp_path)
     assert excinfo.value.code == "SOURCE_SCHEMA_INVALID"
+
+
+def test_empty_text_field_is_blank_not_empty_string(tmp_path) -> None:
+    csv_path, schema_path = _write_fixture(
+        tmp_path,
+        rows=[["", "12.50", "45292", "TRUE", ""], ["Kept", "-0", "45293.5", "FALSE", ""]],
+    )
+    schema = load_sidecar_schema(schema_path)
+    rows = list(iter_typed_rows(csv_path, schema))
+    # An empty text field means "no value": no cell is written, so the
+    # destination stays blank. An empty inline string is not a blank to Excel
+    # (a pivot COUNT counts it and it shifts the blank item).
+    assert rows[0][0].normalized is None
+    assert rows[0][0].ooxml_value is None
+    assert rows[1][0].normalized == "Kept"
+    assert rows[1][0].ooxml_value == "Kept"

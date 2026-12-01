@@ -47,11 +47,6 @@ def _replace_manifest(
             {"name": name, "role": role, "logical_type": "text"}
             for name, role in zip(names, roles)
         ],
-        saved_sort={
-            "column": names[0],
-            "direction": "descending",
-            "behavior": "preserve_descriptor_do_not_reapply",
-        },
     )
     operation["source"].update(
         row_count=90,
@@ -62,6 +57,14 @@ def _replace_manifest(
         writable_runs=writable_runs,
     )
     operation["dependent_pivots"].update(cache_count=1, report_count=reports)
+    # replace_v1 still requires a saved-sort descriptor; the 37c6r profile is
+    # finalized from its measured template, which carries none (plan v5 §5.3).
+    if profile == REPLACE_V1_ID:
+        operation["table"]["saved_sort"] = {
+            "column": names[0],
+            "direction": "descending",
+            "behavior": "preserve_descriptor_do_not_reapply",
+        }
     return manifest
 
 

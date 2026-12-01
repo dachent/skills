@@ -209,8 +209,12 @@ def _typed_cell(raw: str, column: dict, row_number: int) -> TypedCell:
                 "Excel text exceeds 32,767 characters.",
                 {"row": row_number, "column": column["name"], "length": len(raw)},
             )
-        normalized = raw
-        ooxml_value = raw
+        # An empty field means "no value": write no cell so the destination stays
+        # blank. An empty inline string is a different thing to Excel (a pivot
+        # COUNT counts it, and it shifts the blank item), and it cannot express
+        # the thousands of true blanks this topology carries.
+        normalized = raw or None
+        ooxml_value = raw or None
 
     return TypedCell(
         column_id=column["id"],

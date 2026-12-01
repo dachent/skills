@@ -76,7 +76,7 @@
     "table_source": "xlSrcRange",
     "totals": false,
     "filters": "none",
-    "saved_sort": "required_descriptor",
+    "saved_sort": "absent",
     "calculated_columns": "uniform_only",
     "pivot_profile": "worksheet_simple_v1",
     "publication": "atomic_after_fresh_reopen_proof"

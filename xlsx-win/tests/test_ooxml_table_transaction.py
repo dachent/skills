@@ -105,3 +105,20 @@ def test_growth_collision_rejects_before_rewrite(tmp_path) -> None:
         assert getattr(exc, "code", None) == "PACKAGE_PREFLIGHT_INVALID"
     else:
         raise AssertionError("collision was admitted")
+
+
+def test_empty_text_cell_writes_no_element() -> None:
+    from control_plane.ooxml_table_transaction import _new_cell
+    from control_plane.table_sidecar import TypedCell
+
+    def cell(normalized, ooxml_value):
+        return TypedCell(
+            column_id=1, name="A", role="writable", logical_type="text",
+            storage_type="inline_string", number_format=None,
+            normalized=normalized, ooxml_value=ooxml_value,
+        )
+
+    assert _new_cell(cell(None, None), 1, 2, None) is None
+    element = _new_cell(cell("x", "x"), 1, 2, None)
+    assert element is not None
+    assert element.get("t") == "inlineStr"
