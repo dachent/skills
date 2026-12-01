@@ -24,12 +24,16 @@ _POSTAMBLE = ("VALIDATING", "SAVING", "REOPEN_VALIDATION", "PUBLISHING", "SUCCEE
 # "refresh" is handled separately below because its sequence depends on
 # `connections`; "save_as" maps to no distinct mid-sequence state because
 # SAVING is already guaranteed by the fixed postamble every job walks
-# through.
+# through. "inspect_workbook" maps to no distinct mid-sequence state for
+# the same reason: it is read-only evidence capture whose open and capture
+# phases reuse states (INSPECTING_WORKBOOK, VALIDATING) that the fixed
+# preamble and postamble already walk.
 _FIXED_STEP_STATES = {
     "open": ("OPENING_WORKBOOK",),
     "recalc": ("CALCULATING",),
     "run_approved_macro": ("RUNNING_APPROVED_MACRO",),
     "save_as": (),
+    "inspect_workbook": (),
 }
 
 # One Python-side source of truth for "which step types exist": this asserts

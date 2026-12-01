@@ -16,7 +16,7 @@ LEGACY_SCHEMA_VERSION = "2.0"
 COMPOSITE_SCHEMA_VERSION = "2.1"
 SUPPORTED_SCHEMA_VERSION = LEGACY_SCHEMA_VERSION
 SUPPORTED_SCHEMA_VERSIONS = frozenset({LEGACY_SCHEMA_VERSION, COMPOSITE_SCHEMA_VERSION})
-LEGACY_STEP_TYPES = frozenset({"open", "refresh", "recalc", "run_approved_macro", "save_as"})
+LEGACY_STEP_TYPES = frozenset({"open", "refresh", "recalc", "run_approved_macro", "save_as", "inspect_workbook"})
 COMPOSITE_STEP_TYPES = frozenset({"append_table_rows", "replace_table_data"})
 # Compatibility alias used by the legacy dry-run and v2.0 schema tests.
 KNOWN_STEP_TYPES = LEGACY_STEP_TYPES
