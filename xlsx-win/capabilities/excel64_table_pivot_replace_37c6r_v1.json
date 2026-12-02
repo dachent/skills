@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "id": "excel64_table_pivot_replace_37c6r_v1",
-  "status": "experimental",
+  "status": "beta",
   "operation": "replace_table_data",
   "candidate": "streaming_ooxml_native_excel_v1",
   "environment": {
@@ -83,9 +83,9 @@
   },
   "qualification": {
     "minimum_complete_jobs": 59,
-    "completed_clean_jobs": 0,
-    "mandatory_fault_points_complete": false,
-    "exact_fixture_complete": false,
+    "completed_clean_jobs": 59,
+    "mandatory_fault_points_complete": true,
+    "exact_fixture_complete": true,
     "frozen_slo_seconds": 900
   }
 }
