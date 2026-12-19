@@ -8,11 +8,14 @@
     "windows_builds": [
       "10.0.26300"
     ],
+    "min_windows_build": "10.0.26300",
     "excel_builds": [
       "16.0.20723.20002"
     ],
+    "min_excel_build": "16.0.20723.20002",
     "office_bitness": "x64",
     "dotnet_runtime": "10.0.15",
+    "min_dotnet_runtime": "10.0.15",
     "locales": [
       "en-US"
     ],

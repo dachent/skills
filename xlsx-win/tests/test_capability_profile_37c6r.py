@@ -1,11 +1,11 @@
-"""WKFINOPS-848: the experimental 37x6 replace profile and unchanged 15x3 behavior.
+"""WKFINOPS-848/1068: the beta 37x6 replace profile and unchanged 15x3 behavior.
 
-The 37-column / 6-report / one-cache audit-ledger topology is added as an
-*experimental* profile. Experimental is the only status that may carry
-incomplete qualification evidence, and a profile without
-``min_windows_build`` / ``min_excel_build`` / ``min_dotnet_runtime`` floors is
-gated by exact version membership instead. The pre-existing profiles must keep
-behaving exactly as before.
+The 37-column / 6-report / one-cache audit-ledger topology was added as an
+experimental profile (848) and qualified to beta. WKFINOPS-1068 gives it the
+``min_windows_build`` / ``min_excel_build`` / ``min_dotnet_runtime`` floors its
+siblings carry, so host auto-update drift above the certified values WARNs
+instead of refusing the pivot; below a floor still fails closed. The
+pre-existing profiles must keep behaving exactly as before.
 """
 
 from __future__ import annotations
@@ -80,10 +80,10 @@ def _environment(profile: dict) -> dict:
     }
 
 
-def test_37c6r_profile_is_experimental_without_version_floors() -> None:
+def test_37c6r_profile_is_beta_with_version_floors() -> None:
     profile = load_profiles()[PROFILE_ID]
 
-    assert profile["status"] == "experimental"
+    assert profile["status"] == "beta"
     assert profile["operation"] == "replace_table_data"
     assert profile["limits"]["columns"] == {"min": 37, "max": 37}
     assert profile["limits"]["pivot_caches"] == {"min": 1, "max": 1}
@@ -91,23 +91,29 @@ def test_37c6r_profile_is_experimental_without_version_floors() -> None:
     # Provisional until the minted template is measured (plan v5 section 5.3).
     assert profile["limits"]["writable_runs"] == {"min": 1, "max": 8}
 
-    for floor in ("min_windows_build", "min_excel_build", "min_dotnet_runtime"):
-        assert floor not in profile["environment"]
+    # WKFINOPS-1068: floors at the certified values; the lists stay as evidence.
+    env = profile["environment"]
+    assert env["min_windows_build"] == "10.0.26300"
+    assert env["min_excel_build"] == "16.0.20723.20002"
+    assert env["min_dotnet_runtime"] == "10.0.15"
+    assert env["windows_builds"] == ["10.0.26300"]
+    assert env["excel_builds"] == ["16.0.20723.20002"]
+    assert env["dotnet_runtime"] == "10.0.15"
 
     assert profile["qualification"] == {
         "minimum_complete_jobs": 59,
-        "completed_clean_jobs": 0,
-        "mandatory_fault_points_complete": False,
-        "exact_fixture_complete": False,
+        "completed_clean_jobs": 59,
+        "mandatory_fault_points_complete": True,
+        "exact_fixture_complete": True,
         "frozen_slo_seconds": 900,
     }
 
 
-def test_37x6_replace_topology_is_admitted_as_experimental() -> None:
+def test_37x6_replace_topology_is_admitted_as_beta() -> None:
     admitted = admit_manifest(_replace_manifest())
 
     assert admitted["profile"]["id"] == PROFILE_ID
-    assert admitted["profile"]["status"] == "experimental"
+    assert admitted["profile"]["status"] == "beta"
     assert len(admitted["sha256"]) == 64
 
 
@@ -147,21 +153,46 @@ def test_writable_runs_above_the_provisional_range_fail_closed() -> None:
     assert failure["allowed"] == {"min": 1, "max": 8}
 
 
-def test_exact_declared_environment_is_admitted_and_drift_is_not() -> None:
+def test_exact_declared_environment_is_admitted() -> None:
     profile = load_profiles()[PROFILE_ID]
 
     admit_manifest(_replace_manifest(), environment=_environment(profile))
 
+
+def test_wkfinops_1068_host_drift_above_floors_is_admitted_with_warnings(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # The 2026-12 host: Excel 20723 -> 20813 and .NET 10.0.15 -> 10.0.16.
+    profile = load_profiles()[PROFILE_ID]
     drifted = _environment(profile)
-    drifted["excel_build"] = "16.0.20724.20002"
+    drifted.update(excel_build="16.0.20813.20006", dotnet_runtime="10.0.16")
+
+    with caplog.at_level("WARNING", logger="control_plane.capabilities"):
+        admit_manifest(_replace_manifest(), environment=drifted)
+
+    assert "uncertified Excel build 16.0.20813.20006" in caplog.text
+    assert "uncertified .NET runtime 10.0.16" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("check", "value", "floor_key"),
+    [
+        ("excel_build", "16.0.20722.20002", "min_excel_build"),
+        ("dotnet_runtime", "10.0.14", "min_dotnet_runtime"),
+        ("windows_build", "10.0.26200", "min_windows_build"),
+    ],
+)
+def test_below_any_floor_fails_closed(check: str, value: str, floor_key: str) -> None:
+    profile = load_profiles()[PROFILE_ID]
+    drifted = _environment(profile)
+    drifted[check] = value
+
     with pytest.raises(ContractError) as excinfo:
         admit_manifest(_replace_manifest(), environment=drifted)
 
     assert excinfo.value.code == "CAPABILITY_PROFILE_INVALID"
-    assert any(
-        failure["check"] == "excel_build"
-        for failure in excinfo.value.details["failures"]
-    )
+    failure = next(f for f in excinfo.value.details["failures"] if f.get("check") == check)
+    assert failure["allowed"] == {floor_key: profile["environment"][floor_key]}
 
 
 def test_replace_v1_still_admits_only_its_15x3_topology() -> None:

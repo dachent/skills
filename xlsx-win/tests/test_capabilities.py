@@ -239,9 +239,8 @@ def _append_environment_windows(windows_build: str) -> dict:
 
 
 def test_v1_pivot_profiles_declare_the_windows_floor() -> None:
-    # The 37x6 profile (WKFINOPS-848) is intentionally floor-free and gated by
-    # exact version membership; it is covered by
-    # tests/test_capability_profile_37c6r.py instead.
+    # The 37x6 profile (WKFINOPS-848) carries its own 26300 floor
+    # (WKFINOPS-1068); it is covered by tests/test_capability_profile_37c6r.py.
     profiles = load_profiles()
     for profile_id in (
         "excel64_table_pivot_append_saved_sort_v1",
