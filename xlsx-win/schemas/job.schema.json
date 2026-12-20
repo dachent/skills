@@ -34,7 +34,8 @@
         { "$ref": "#/definitions/refresh_step" },
         { "$ref": "#/definitions/recalc_step" },
         { "$ref": "#/definitions/run_approved_macro_step" },
-        { "$ref": "#/definitions/save_as_step" }
+        { "$ref": "#/definitions/save_as_step" },
+        { "$ref": "#/definitions/inspect_workbook_step" }
       ]
     },
     "open_step": {
@@ -119,6 +120,55 @@
         "type": { "const": "save_as" },
         "output_path": { "type": "string", "minLength": 1 },
         "overwrite": { "type": "boolean" }
+      }
+    },
+    "inspect_workbook_step": {
+      "type": "object",
+      "required": ["type", "workbook_path", "output_path"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "inspect_workbook" },
+        "workbook_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Path to the workbook to open read-only and inspect. Must exist."
+        },
+        "expected_sha256": {
+          "type": "string",
+          "pattern": "^$|^[A-Fa-f0-9]{64}$",
+          "description": "SHA-256 the file must have before it is opened. Empty skips the comparison; a non-empty value that does not match fails the step without opening the workbook."
+        },
+        "output_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Destination for the inspection report JSON. Must differ from workbook_path and must not already exist (enforced at run time)."
+        },
+        "adjacent_ranges": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/inspect_range_spec" },
+          "description": "Non-pivot ranges whose formulas and values the inspection must capture. Defaults to no ranges."
+        },
+        "pivot_cells_max": {
+          "type": "integer",
+          "description": "Per-report cap on captured Pivot body cells. Defaults to 20000; a non-positive value falls back to the default."
+        },
+        "filter_items_max": {
+          "type": "integer",
+          "description": "Per-field cap on captured Pivot filter item names. Defaults to 200; a non-positive value falls back to the default."
+        }
+      }
+    },
+    "inspect_range_spec": {
+      "type": "object",
+      "required": ["sheet", "address"],
+      "additionalProperties": false,
+      "properties": {
+        "sheet": { "type": "string", "minLength": 1 },
+        "address": { "type": "string", "minLength": 1 },
+        "max_cells": {
+          "type": "integer",
+          "description": "Cap on captured cells for this range. Defaults to 5000; a non-positive value falls back to the default."
+        }
       }
     }
   }

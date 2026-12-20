@@ -50,6 +50,7 @@ def test_profiles_are_valid_and_experimental_before_qualification() -> None:
     assert set(profiles) == {
         "excel64_table_pivot_append_saved_sort_v1",
         "excel64_table_pivot_replace_v1",
+        "excel64_table_pivot_replace_37c6r_v1",
     }
     assert all(profile["status"] == "experimental" for profile in profiles.values())
     assert all(item["sha256"] for item in capability_inventory())
@@ -237,9 +238,15 @@ def _append_environment_windows(windows_build: str) -> dict:
     return env
 
 
-def test_both_pivot_profiles_declare_the_windows_floor() -> None:
-    for profile in load_profiles().values():
-        env = profile["environment"]
+def test_v1_pivot_profiles_declare_the_windows_floor() -> None:
+    # The 37x6 profile (WKFINOPS-848) carries its own 26300 floor
+    # (WKFINOPS-1068); it is covered by tests/test_capability_profile_37c6r.py.
+    profiles = load_profiles()
+    for profile_id in (
+        "excel64_table_pivot_append_saved_sort_v1",
+        "excel64_table_pivot_replace_v1",
+    ):
+        env = profiles[profile_id]["environment"]
         assert env["min_windows_build"] == "10.0.26200"
         # the proven-set record keeps the proven build; the floor is the gate
         assert "10.0.26200" in env["windows_builds"]

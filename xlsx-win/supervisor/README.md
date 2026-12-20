@@ -117,6 +117,50 @@ must read those fields, not this exit code, to learn the job's outcome);
 `1` on a forced Job-Object termination (`final_state: TIMED_OUT`); `2` on
 argument/manifest-parse errors before any Excel work started.
 
+### `inspect_workbook` step (WKFINOPS-848)
+
+A read-only inspection step, added for the WKFINOPS-848 audit-ledger pivot
+producer's readback (the producer must never accept an interim PowerShell
+readback). It opens the declared workbook **read-only in the same Excel
+session**, captures evidence, closes it **without saving**, and writes one
+report JSON.
+
+| Field | Meaning |
+| --- | --- |
+| `workbook_path` | workbook to inspect (must exist) |
+| `expected_sha256` | optional 64-hex SHA-256 the file must have *before* Excel opens it; a mismatch fails the step without opening |
+| `output_path` | where the report JSON is written; must differ from `workbook_path` and must not already exist |
+| `adjacent_ranges[]` | `{sheet, address, max_cells?}` non-pivot ranges whose per-cell formula/value are captured (default cap 5000 cells) |
+| `pivot_cells_max` | per-report cap on captured Pivot body cells (default 20000) |
+| `filter_items_max` | per-page-field cap on captured item names (default 200) |
+
+The report contains `open` (opened/read-only/update-links/file format/Excel
+PID/containment/closed), `repair_state`, `sheets[]` (used range and shape),
+`tables[]` (name, ref, headers, unique header count, body rows, saved-sort
+descriptor), `pivot_caches` (count plus per-cache record count/source type/
+source data), `pivot_reports[]` (name, refs, cache index, page fields with
+selection map and bounded body values by cell address), `adjacent_ranges[]`
+(bounded per-cell `formula`/`has_formula`/`value`), and `elapsed_seconds`.
+
+Repair state is **measured, not asserted**: Excel COM exposes no "repaired on
+load" flag, so the step hashes the file before the open, immediately after
+the open, and after the close (three different hash inputs are reported), and
+diffs the workbook's directory for files that appeared during the open.
+`repaired` is true when any hash changed or a non-lock file appeared.
+
+Phases reuse the existing state names (`OPENING_WORKBOOK` for the open,
+`VALIDATING` for capture/close), so the phase-deadline table and the Python
+state machine need no new states. Containment is inherited: the step starts
+no process, so Excel stays inside the same Excel-PID Job Object, and a forced
+whole-job/phase timeout terminates it exactly as for any other step.
+
+**Known gap:** the Python `control_plane` schemas (`job.schema.json` and
+`job-v2.1.schema.json`) do not declare this step yet, so `cli.py validate` /
+`dry-run` / `run` reject it. Until they do, an inspect job is driven by
+invoking `XlsxWinSupervisor.exe` directly (this is how it was smoke-tested on
+2026-12-01: SUCCEEDED report, RCW leases back to 0, no EXCEL.EXE left, and a
+forced-timeout run ending `TIMED_OUT` with `owned_processes_zero`).
+
 ### Known gap vs job.schema.json
 
 `job.schema.json` (from #34, already merged) does not declare a top-level
