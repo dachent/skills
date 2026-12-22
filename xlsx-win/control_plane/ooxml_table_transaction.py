@@ -436,9 +436,10 @@ def _transform_target_row(
     typed_cells: list,
     row_number: int,
     preflight: PackagePreflight,
+    nsmap: dict,
 ) -> etree._Element:
     if row is None:
-        row = etree.Element(f"{{{MAIN}}}row", {"r": str(row_number)})
+        row = etree.Element(f"{{{MAIN}}}row", {"r": str(row_number)}, nsmap=nsmap)
     existing_styles: dict[int, str | None] = {}
     for child in list(row):
         if etree.QName(child).localname != "c":
@@ -472,6 +473,40 @@ def _clear_owned_tail(row: etree._Element, preflight: PackagePreflight) -> etree
     return row
 
 
+_XML_NAME = f"{{{XML}}}"  # Clark prefix of the reserved xml: namespace
+
+
+def _undeclared(in_scope: dict, declared: dict) -> dict | None:
+    """The namespace declarations in scope that the ancestors have not already made."""
+    if in_scope == declared:
+        return None
+    return {prefix: uri for prefix, uri in in_scope.items() if declared.get(prefix) != uri} or None
+
+
+def _write_element(output, element: etree._Element, declared: dict) -> None:
+    """Write ``element`` through the open writer, declaring only namespaces not yet in scope.
+
+    ``output.write(element)`` serialises a standalone fragment, so it repeats every
+    inherited declaration on each row; Excel's open time grows with that bloat.
+    """
+    if not isinstance(element.tag, str):  # comment or processing instruction
+        output.write(element, with_tail=False)
+        return
+    in_scope = element.nsmap
+    attributes = {
+        # The writer does not know the reserved xml: prefix, so name it literally.
+        ("xml:" + name[len(_XML_NAME):] if name.startswith(_XML_NAME) else name): value
+        for name, value in element.attrib.items()
+    }
+    with output.element(element.tag, attributes, nsmap=_undeclared(in_scope, declared)):
+        if element.text:
+            output.write(element.text)
+        for child in element:
+            _write_element(output, child, in_scope)
+            if child.tail:
+                output.write(child.tail)
+
+
 def _rewrite_sheet(
     source_stream,
     destination_path: Path,
@@ -492,6 +527,7 @@ def _rewrite_sheet(
     root_context = None
     root = None
     seen_sheet_data = False
+    row_scope: dict = {}
     rows_done = 0
 
     def report_row_written() -> None:
@@ -512,7 +548,8 @@ def _rewrite_sheet(
                 continue
             if event == "start" and parent is root and local == "sheetData":
                 seen_sheet_data = True
-                sheet_data_context = output.element(element.tag, dict(element.attrib), nsmap=element.nsmap)
+                row_scope = element.nsmap
+                sheet_data_context = output.element(element.tag, dict(element.attrib), nsmap=_undeclared(element.nsmap, root.nsmap))
                 sheet_data_context.__enter__()
                 continue
             if event != "end":
@@ -524,7 +561,7 @@ def _rewrite_sheet(
                         typed = next(source_rows)
                     except StopIteration as exc:
                         raise ContractError("PACKAGE_REWRITE_FAILED", "CSV ended before the declared source row count.", {}) from exc
-                    output.write(_transform_target_row(None, typed, next_target, preflight))
+                    _write_element(output, _transform_target_row(None, typed, next_target, preflight, row_scope), row_scope)
                     report_row_written()
                     next_target += 1
                 if target_start <= current_row <= target_end:
@@ -532,13 +569,15 @@ def _rewrite_sheet(
                         typed = next(source_rows)
                     except StopIteration as exc:
                         raise ContractError("PACKAGE_REWRITE_FAILED", "CSV ended before the declared source row count.", {}) from exc
-                    output.write(_transform_target_row(element, typed, current_row, preflight))
+                    _write_element(output, _transform_target_row(element, typed, current_row, preflight, row_scope), row_scope)
                     report_row_written()
                     next_target = current_row + 1
                 elif operation["type"] == "replace_table_data" and target_end < current_row <= preflight.old_body_end_row:
-                    output.write(_clear_owned_tail(element, preflight))
+                    _write_element(output, _clear_owned_tail(element, preflight), row_scope)
                 else:
-                    output.write(element)
+                    _write_element(output, element, row_scope)
+                if element.tail:
+                    output.write(element.tail)
                 element.clear()
                 while element.getprevious() is not None:
                     del element.getparent()[0]
@@ -549,7 +588,7 @@ def _rewrite_sheet(
                         typed = next(source_rows)
                     except StopIteration as exc:
                         raise ContractError("PACKAGE_REWRITE_FAILED", "CSV ended before the declared source row count.", {}) from exc
-                    output.write(_transform_target_row(None, typed, next_target, preflight))
+                    _write_element(output, _transform_target_row(None, typed, next_target, preflight, row_scope), row_scope)
                     report_row_written()
                     next_target += 1
                 try:
@@ -567,7 +606,9 @@ def _rewrite_sheet(
                     end_col = max(end_col, preflight.last_column)
                     end_row = max(end_row, preflight.final_body_end_row)
                     element.set("ref", f"{_column_letters(start_col)}{start_row}:{_column_letters(end_col)}{end_row}")
-                output.write(element)
+                _write_element(output, element, root.nsmap)
+                if element.tail:
+                    output.write(element.tail)
                 element.clear()
             if element is root:
                 break
